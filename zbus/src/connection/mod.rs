@@ -1351,7 +1351,10 @@ impl Connection {
         match subscriptions.entry(rule.clone()) {
             Entry::Vacant(e) => {
                 let max_queued = max_queued.unwrap_or(DEFAULT_MAX_QUEUED);
-                let (sender, mut receiver) = channel(max_queued);
+                let (mut sender, mut receiver) = channel(max_queued);
+                // A full channel must not block the socket reader, which dispatches every
+                // message: drop the oldest instead.
+                sender.set_overflow(true);
                 receiver.set_await_active(false);
                 if self.is_bus() && msg_type == Type::Signal {
                     self.call_method(
@@ -1471,7 +1474,8 @@ impl Connection {
 
         macro_rules! create_msg_broadcast_channel {
             ($size:expr) => {{
-                let (msg_sender, msg_receiver) = channel($size);
+                let (mut msg_sender, msg_receiver) = channel($size);
+                msg_sender.set_overflow(true);
                 let mut msg_receiver = msg_receiver.deactivate();
                 msg_receiver.set_await_active(false);
 
